@@ -117,3 +117,11 @@ data/fuentes/
 # Comparador: fichas del SEACE y analisis guardados (se regeneran solos)
 data/cache_fichas/
 data/cache_analisis/
+
+# Historial oficial OECE/SEACE 2023-2026: ~670 MB de paquetes, base y actas de
+# terceros. Se regenera con los scripts de src/historial_oficial/.
+data/historial_oficial/
+
+# Generador del Excel de estudio de mercado: lleva precios internos escritos en
+# el codigo. Confidencial; el resto de src/estudio_mercado/ si se versiona.
+src/estudio_mercado/excel.py
