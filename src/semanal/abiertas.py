@@ -27,7 +27,7 @@ REGLAS = [
     ("5", REVISAR, "Las bases nombran pantallas interactivas, pero no se encontraron sus especificaciones: hay que ver la página a mano."),
     ("6", REVISAR, "Pide pantallas interactivas y BTOUCH no cumple alguna exigencia, pero aún se pueden presentar consultas u observaciones."),
     ("7", PASAR, "Pide pantallas interactivas, BTOUCH no cumple alguna exigencia y ya cerró el plazo de consultas."),
-    ("8", REVISAR, "Pide pantallas interactivas y no hay incumplimientos, pero falta confirmar datos (lectura por OCR, tamaño, o menos del 60 % de exigencias comprobadas)."),
+    ("8", REVISAR, "Pide pantallas interactivas, pero falta confirmar datos en las bases (páginas escaneadas, tamaño, o menos del 60 % de exigencias comprobadas)."),
     ("9", REVISAR, "Pide pantallas interactivas y BTOUCH cumple lo comprobado, pero quedan menos de 5 días para ofertar."),
     ("10", OFERTAR, "Pide pantallas interactivas, BTOUCH cumple todo lo comprobado (60 % o más de lo exigido) y quedan 5 días o más."),
 ]
@@ -124,14 +124,14 @@ _ROTULO = re.compile(r"\b(?:pantalla|pizarra|panel|monitor)\w*\s+(?:digital\w*\s
 
 
 def cuadro(pags):
-    """[(cantidad, pulgadas, página, origen)] cuando las bases traen una línea que lo dice expresamente."""
+    """[(cantidad, pulgadas, página, origen, texto literal)] cuando las bases traen una línea que lo dice expresamente."""
     out = {}
     for _, n, t, orig in pags:
         for m in _CUADRO.finditer(re.sub(r"[ \t]+", " ", t)):
-            if 40 <= int(m[2]) <= 120: out.setdefault(int(m[2]), (int(m[1]), int(m[2]), n, orig))
+            if 40 <= int(m[2]) <= 120: out.setdefault(int(m[2]), (int(m[1]), int(m[2]), n, orig, m[0].strip()))
         for m in _ROTULO.finditer(re.sub(r"\s+", " ", t)):
             q = m[1] or m[3]
-            if q and 40 <= int(m[2]) <= 120: out.setdefault(int(m[2]), (int(q), int(m[2]), n, orig))
+            if q and 40 <= int(m[2]) <= 120: out.setdefault(int(m[2]), (int(q), int(m[2]), n, orig, m[0].strip()[:170]))
     return sorted(out.values(), key=lambda q: -q[1])
 
 
@@ -230,6 +230,8 @@ def analizar(d, ahora=None, ficha=None, bajar=None):
         if not b["ok"]: av.append("Bases: " + b["motivo"] + ".")
         else:
             p = b["paginas"]; f["bases"] = f"{b['tipo']}: {b['titulo']}"; f["paginas"] = len(p); f["por_ocr"] = sum(q[3] == "ocr" for q in p); f["ilegibles"] = sum(q[3] == "ilegible" for q in p)
+            i0, _ = _etapa(x, "integracion de las bases")
+            if i0 and i0 <= ahora and "integradas" not in V.norm(b["tipo"]): av.append(f"El cronograma dice que las bases se integraron el {i0:%d/%m/%Y}, pero la ficha solo publica las administrativas: lo leído pudo cambiar. Vuelva a mirar la ficha.")
             if f["ilegibles"]: av.append(f"{f['ilegibles']} página(s) escaneadas no se pudieron leer (pueden estar en blanco).")
             inter, otros = buscar_pantallas(p); f["pide_interactiva"] = bool(inter); f["otros"] = sorted({(a, n, o) for a, n, o in otros}, key=lambda q: (q[1] or 0))
             if inter:
@@ -238,15 +240,17 @@ def analizar(d, ahora=None, ficha=None, bajar=None):
                 # nombrarlas (p. ej. como experiencia del postor) no es pedirlas: debe haber especificaciones
                 f["pide_interactiva"] = bool(cu) or "tamano_pulgadas" in r or len(r) >= 4
             if f["pide_interactiva"]:
-                if not cu and "tamano_pulgadas" in r: cu = [(None, r["tamano_pulgadas"]["valor"], r["tamano_pulgadas"]["pagina"], r["tamano_pulgadas"]["origen"])]
+                if not cu and "tamano_pulgadas" in r: cu = [(None, r["tamano_pulgadas"]["valor"], r["tamano_pulgadas"]["pagina"], r["tamano_pulgadas"]["origen"], r["tamano_pulgadas"]["cita"])]
                 f["pantallas"] = cu; f["pulgadas"] = max((q[1] for q in cu), default=None); f["cantidad"] = sum(q[0] or 0 for q in cu) or None
                 med = []
-                for q, z, pag, orig in cu:
-                    rz = exigencias(p, inter, z); rz["tamano_pulgadas"] = {"valor": float(z), "pagina": pag, "origen": orig, "documento": p[inter[0]][0], "cita": (f"{q} pantalla(s) interactiva(s) de {z:g} pulgadas" if q else f"{z:g} pulgadas")}
+                for q, z, pag, orig, lit in cu:
+                    rz = exigencias(p, inter, z); rz["tamano_pulgadas"] = {"valor": float(z), "pagina": pag, "origen": orig, "documento": p[inter[0]][0], "cita": lit}
                     mod, fil, m = comparar(rz); med.append(m); f["btouch"] += [{**w, "modelo": mod, "pulgadas": z} for w in fil]
                 f["modelo"] = " y ".join(dict.fromkeys(w["modelo"] for w in f["btouch"] if w["modelo"])) or None; f["medido"] = min(med, default=0.0)
                 una = [q for q in f["items"] if _INTER.search(V.norm(q[0]))]
                 if not f["cantidad"] and len(una) == 1 and float(una[0][1] or 0) > 1: f["cantidad"] = una[0][1]
+                esc = sorted({w["pagina"] for w in f["btouch"] if w["origen"] == "ocr"})
+                if esc: av.append(f"Las especificaciones están en páginas escaneadas ({', '.join(map(str, esc))} del PDF). El programa reconoció {len(f['btouch'])} exigencias y puede haber más: léalas completas.")
                 if not f["cantidad"]: av.append("Cantidad de pantallas: no se encontró escrita de forma clara; ver las bases.")
                 if not f["pulgadas"]: av.append("No se encontró el tamaño en pulgadas de forma clara.")
     f["regla"] = sugerir(f, ahora); f["sugerencia"] = next(s for n, s, _ in REGLAS if n == f["regla"]); f["motivo"] = MOTIVO[f["regla"]]; f["avisos"] = av

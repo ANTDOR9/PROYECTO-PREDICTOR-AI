@@ -226,7 +226,9 @@ def extraer(texto: str) -> Specs:
     v = _buscar([r"(\d{1,2})\s*puntos?\s+de\s+toque",
                  r"m[ií]nimo\s+(\d{1,2})\s*(?:puntos?|toques?)\s*simult",
                  r"(\d{1,2})\s*toques?\s+simult",
-                 r"(\d{1,2})\s*(?:a\s*\d{1,2}\s*)?puntos?\s+t[aá]ctiles"], t)      # rango: vale el mínimo
+                 r"\((\d{1,2})\)\s*puntos?\s+t[aá]ctiles",
+                 r"(\d{1,2})\s*(?:a\s*\d{1,2}\s*)?puntos?\s+t[aá]ctiles",
+                 r"puntos?\s+t[aá]ctiles\s*:?\s*(?:hasta\s+)?(\d{1,2})\b"], t)      # rango: vale el mínimo
     if v:
         s.puntos_tactiles = int(num(v))
 
@@ -247,11 +249,15 @@ def extraer(texto: str) -> Specs:
     v = _buscar([r"memoria\s+ram\s*:?\s*(?:de\s+)?(\d{1,3})\s*gb",
                  r"\bram\s*:?\s*(?:m[ií]nimo\s+)?(\d{1,3})\s*gb",
                  r"m[ií]nimo\s+(\d{1,3})\s*gb\s+de\s+ram",
-                 r"memoria\s*:?\s*(\d{1,3})\s*gb\s+(?:de\s+)?ram"], t)
+                 r"ram\s+m[ií]nima\s+de\s+(\d{1,3})\s*gb",
+                 r"memoria\s*:?\s*(\d{1,3})\s*gb\s+(?:de\s+)?ram",
+                 r"memoria\s*/\s*almacenamiento\s*:?\s*(\d{1,3})\s*gb"], t)
     if v:
         s.ram_gb = num(v)
 
     v = _buscar([r"almacena(?:je|miento)\s*:?\s*(?:de\s+)?(\d{1,4})\s*gb",
+                 r"almacenamiento\s+(?:interno\s+)?m[ií]nimo\s+de\s+(\d{1,4})\s*gb",
+                 r"memoria\s*/\s*almacenamiento\s*:?\s*\d{1,3}\s*gb\s*/\s*(\d{1,4})\s*gb",
                  r"(\d{2,4})\s*gb\s+de\s+almacena",
                  r"(\d{2,4})\s*gb\s+o\s+superior"], t)
     if v:
@@ -272,7 +278,7 @@ def extraer(texto: str) -> Specs:
 
     # --- vida útil y garantía --------------------------------------------
     v = _buscar([r"vida\s+[uú]til\s*:?\s*(?:de\s+)?([\d\s.,]{3,9})\s*horas",
-                 r"vida\s+[uú]til[^.;\d]{0,30}(\d{2,3}[.,]?\d{3})\s*horas"], t)
+                 r"vida\s+[uú]til[^.;\d]{0,30}(\d{2,3}[.,]?\d{3})\s*(?:horas|hrs)"], t)
     if v:
         s.vida_util_horas = num(v.replace(" ", "").replace(".", ""))
 
