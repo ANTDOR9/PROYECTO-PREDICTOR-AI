@@ -1,4 +1,4 @@
-"""Estima qué empresas se presentarían a un proceso.
+"""Estima qué empresas se registrarían en un proceso (registrarse no es ofertar).
 
     python src/predecir_postores.py --entidad "UNIVERSIDAD NACIONAL SAN AGUSTIN" --depto AREQUIPA --fecha 2026-11-01
     python src/predecir_postores.py ... --conocidos 20123456789
@@ -18,4 +18,4 @@ h = historial.Historial(historial.cargar(a.db))
 m = predictor.entrenar(h)
 out = predictor.predecir(m, h, a.fecha, a.entidad, a.depto, a.conocidos, a.top)
 print(out.to_string(index=False))
-print("\nEstimación del historial, no una afirmación sobre ninguna empresa. Valídala con src/ml/validar.py")
+print("\nProbabilidad de REGISTRARSE, que no es ofertar. Estimación del historial, no una afirmación sobre ninguna empresa. Valídala con src/ml/validar.py")

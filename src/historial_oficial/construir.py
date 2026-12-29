@@ -9,9 +9,16 @@ from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(RAIZ / "src"))
-import extract as E                                                  # noqa: E402
+import extract as E
+import filtro                                                  # noqa: E402
 import buscar_actas as B                                             # noqa: E402
 import postores as P                                                 # noqa: E402
+try:                                    # procesos del estudio de mercado hallados por catálogo, no por palabras
+    sys.path.insert(0, str(RAIZ / "src" / "estudio_mercado"))
+    import segmento as _S                                            # noqa: E402
+    DEL_ESTUDIO = {"ocds-dgv273-seacev3-" + k for k in _S.PRINCIPAL + _S.MIXTO}
+except ImportError:
+    DEL_ESTUDIO = set()
 
 SALIDA = RAIZ / "data" / "historial_oficial"
 DB = SALIDA / "historial.db"
@@ -65,7 +72,7 @@ def compilar(claves):
 
 def claves_en(texto, pats, excluir):
     """[(clave, cerca)] exigiendo TODOS los términos, también los cortos (tv, led)."""
-    if any(x in texto for x in excluir):
+    if filtro.excluido(texto, excluir):
         return []
     hall = []
     for c, ps in pats:
@@ -146,6 +153,7 @@ def paquete(ruta):
             for it in t.get("items") or []:
                 x = E.normaliza((it.get("classification") or {}).get("description"))
                 if x and larga.search(x) and claves_en(x, pats, excl): cub = True; break
+        if not hall and r["ocid"] in DEL_ESTUDIO: hall = {"(catálogo CUBSO)": True}
         conv, campo, pub = fechas(t)
         ent = (r.get("buyer") or {})
         uni.append((r["ocid"], periodo, t.get("title"), ent.get("name"), conv, r.get("date"), int(bool(hall)), int(viejo), int(cub)))
@@ -204,9 +212,10 @@ def aplanar(r, periodo, archivo, uri, conv, campo, pub, hall, en_objeto, pats, e
     return r.get("date") or "", o, proc, fil
 
 
-def main():
+def main(db=None):
+    db = Path(db) if db else DB
     zips = sorted((SALIDA / "crudos").glob("*.json.zip"))
-    tmp = DB.with_suffix(".construyendo"); tmp.unlink(missing_ok=True)
+    tmp = db.with_suffix(".construyendo"); tmp.unlink(missing_ok=True)
     con = sqlite3.connect(tmp); con.executescript(ESQUEMA)
     mejor, uni_mejor, repetidos = {}, {}, 0
     with cf.ProcessPoolExecutor(4) as ex:
@@ -230,8 +239,9 @@ def main():
     situacion_adjudicaciones(con)
     con.commit()
     print("universo", len(uni_mejor), "ocid repetidos entre paquetes", repetidos, "rubro", con.execute("SELECT COUNT(*) FROM procesos").fetchone())
-    con.close(); tmp.replace(DB)
+    con.close(); tmp.replace(db)
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    _a = argparse.ArgumentParser(); _a.add_argument("--salida"); main(_a.parse_args().salida)

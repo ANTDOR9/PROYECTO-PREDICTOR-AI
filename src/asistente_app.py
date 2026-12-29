@@ -222,8 +222,8 @@ def _rivales():
     import historial, predictor
     db = _db()
     if not db.exists():
-        st.info("Falta data/analisis.db. Genera el historial con "
-                "`python src/postores.py --anios 2023 2024 2025 2026 --solo INTERACTIVA`.")
+        st.info("Falta data/analisis.db. Genérala con "
+                "`python src/semanal/conectar.py`.")
         return
 
     @st.cache_resource
@@ -232,19 +232,19 @@ def _rivales():
         return h, predictor.entrenar(h)
 
     h, modelo = _modelo()
-    st.markdown('<span class="sub">¿Quién se presentaría a un proceso parecido? Completa lo que sepas.</span>',
+    st.markdown('<span class="sub">¿Quién se registraría en un proceso parecido? Registrarse no es ofertar: la mayoría de inscritos nunca presenta propuesta.</span>',
                 unsafe_allow_html=True)
     with estilo.tarjeta("rivales"):
         c = st.columns(3)
         entidad = c[0].text_input("Entidad (como figura en SEACE)")
         depto = c[1].text_input("Departamento")
         fecha = c[2].date_input("Fecha del proceso")
-        conocidos = st.multiselect("¿Ya sabes que alguna empresa se presentó?", h.rucs,
+        conocidos = st.multiselect("¿Ya sabes que alguna empresa se registró?", h.rucs,
                                    format_func=lambda r: f"{h.nombres.get(r, r)} ({r})")
     out = predictor.predecir(modelo, h, pd.Timestamp(fecha), entidad, depto, conocidos, top=12)
     st.dataframe(out.assign(prob=(out["prob"] * 100).round(1)).rename(columns={"prob": "prob. %"}),
                  hide_index=True, **estilo.ANCHO)
-    st.caption("Estimación a partir del historial. No es una afirmación sobre ninguna empresa: sirve para "
+    st.caption("Estima quién se REGISTRA, a partir del historial oficial. No es una afirmación sobre ninguna empresa: sirve para "
                "priorizar qué expediente leer. Compruébala con `python src/ml/validar.py`.")
 
 
@@ -264,7 +264,7 @@ def _datos_conocidos() -> dict:
         return out
     try:
         for etiqueta, tabla in (("Empresas del ranking", "ranking_empresas"), ("Marcas", "marcas"),
-                                ("Participaciones de postores", "postores")):
+                                ("Registros de empresas en procesos", "postores")):
             try:
                 out[etiqueta] = con.execute(f"SELECT COUNT(*) FROM {tabla}").fetchone()[0]
             except sqlite3.Error:

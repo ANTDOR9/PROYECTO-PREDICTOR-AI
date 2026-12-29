@@ -138,7 +138,9 @@ substr(fecha_fin_inscripcion,7,4)||'-'||substr(fecha_fin_inscripcion,4,2)||'-'||
 - licitaciones = HISTÓRICO de procesos ya convocados/adjudicados (tiene ocid, estado, proveedor_ganador). \
 No sirve para saber qué está abierto hoy.
 - perucompras = órdenes de compra por Acuerdo Marco; petroperu y bnacion = avisos de esas dos entidades.
-- postores/documentos (si existen) = historial de empresas que se presentaron.
+- postores = empresas REGISTRADAS en cada proceso desde 2023. Registrarse no es ofertar: la columna oferto dice 'Sí', 'No' o \
+'Sin dato' según las actas. Para «quién ofertó» filtra oferto='Sí'. categoria='INTERACTIVA' son las pantallas interactivas. \
+gano=1 es ganador; monto está en soles (NULL si no se sabe).
 - Para "pantallas interactivas" busca en descripcion/objeto varias palabras con OR: \
 UPPER(descripcion) LIKE '%PANTALLA%' OR LIKE '%INTERACTIV%' OR LIKE '%PIZARRA%'.
 
@@ -192,10 +194,10 @@ def _rivales_de_proceso(con, pregunta: str):
                 out = predictor.predecir(m, h, pd.Timestamp.today().normalize(), entidad, "", [], top=10)
                 out = out.assign(prob=(out["prob"] * 100).round(1))
                 return {"ok": True, "origen": procesos.ORIGEN, "sql": "(estimación del predictor, no es SQL)",
-                        "nota": "Modelo entrenado con el historial de postores.",
+                        "nota": "Modelo entrenado con las empresas registradas en procesos anteriores.",
                         "columnas": list(out.columns), "filas": out.values.tolist(),
-                        "resumen": f"Competidores probables para {cab}. Son probabilidades estimadas "
-                                   "con el historial; sirven para priorizar, no son una certeza.",
+                        "resumen": f"Competidores probables para {cab}: probabilidad de que se REGISTREN, que no es "
+                                   "lo mismo que ofertar. Es una estimación del historial, no una certeza.",
                         "truncado": False}
         except Exception:   # sin sklearn o historial roto: cae al histórico
             pass

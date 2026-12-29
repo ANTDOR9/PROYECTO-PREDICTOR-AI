@@ -176,6 +176,7 @@ def extraer(texto: str) -> Specs:
         r"pantalla\s+interactiva\s+de\s+(\d{2,3})\s*(?:\"|”|pulg)",
         r"(\d{2,3})\s*(?:\"|”|pulgadas)\s*(?:o\s+m[aá]s|como\s+m[ií]nimo)",
         r"m[ií]nimo\s+(\d{2,3})\s*(?:\"|”|pulg)",
+        r"tama[nñ]o\s+de\s+(?:la\s+)?pantalla\s*:?\s*(\d{2,3})\s*(?:\"|”|pulg)",
     ], t)
     if v and 40 <= int(v) <= 120:
         s.tamano_pulgadas = float(v)
@@ -187,7 +188,8 @@ def extraer(texto: str) -> Specs:
         s.resolucion = "4K UHD"
 
     # --- brillo -----------------------------------------------------------
-    v = _buscar([r"brillo[^.;\n]{0,40}?(\d{3,4})\s*(?:cd|nits)",
+    v = _buscar([r"brillo[^.;\n]{0,20}?entre\s+(\d{3,4})\s*(?:y|a|-)\s*\d{3,4}\s*(?:cd|nits)",   # rango: vale el mínimo
+                 r"brillo[^.;\n]{0,40}?(\d{3,4})\s*(?:cd|nits)",
                  r"(\d{3,4})\s*cd\s*/\s*m"], t)
     if v:
         s.brillo_cdm2 = num(v)
@@ -223,7 +225,8 @@ def extraer(texto: str) -> Specs:
     # --- puntos táctiles --------------------------------------------------
     v = _buscar([r"(\d{1,2})\s*puntos?\s+de\s+toque",
                  r"m[ií]nimo\s+(\d{1,2})\s*(?:puntos?|toques?)\s*simult",
-                 r"(\d{1,2})\s*toques?\s+simult"], t)
+                 r"(\d{1,2})\s*toques?\s+simult",
+                 r"(\d{1,2})\s*(?:a\s*\d{1,2}\s*)?puntos?\s+t[aá]ctiles"], t)      # rango: vale el mínimo
     if v:
         s.puntos_tactiles = int(num(v))
 
@@ -243,11 +246,13 @@ def extraer(texto: str) -> Specs:
     # --- memoria y almacenamiento ----------------------------------------
     v = _buscar([r"memoria\s+ram\s*:?\s*(?:de\s+)?(\d{1,3})\s*gb",
                  r"\bram\s*:?\s*(?:m[ií]nimo\s+)?(\d{1,3})\s*gb",
-                 r"m[ií]nimo\s+(\d{1,3})\s*gb\s+de\s+ram"], t)
+                 r"m[ií]nimo\s+(\d{1,3})\s*gb\s+de\s+ram",
+                 r"memoria\s*:?\s*(\d{1,3})\s*gb\s+(?:de\s+)?ram"], t)
     if v:
         s.ram_gb = num(v)
 
     v = _buscar([r"almacena(?:je|miento)\s*:?\s*(?:de\s+)?(\d{1,4})\s*gb",
+                 r"(\d{2,4})\s*gb\s+de\s+almacena",
                  r"(\d{2,4})\s*gb\s+o\s+superior"], t)
     if v:
         s.almacenamiento_gb = num(v)
@@ -266,7 +271,8 @@ def extraer(texto: str) -> Specs:
         s.altavoces_w = re.sub(r"\s+", " ", v)
 
     # --- vida útil y garantía --------------------------------------------
-    v = _buscar([r"vida\s+[uú]til\s*:?\s*(?:de\s+)?([\d\s.,]{3,9})\s*horas"], t)
+    v = _buscar([r"vida\s+[uú]til\s*:?\s*(?:de\s+)?([\d\s.,]{3,9})\s*horas",
+                 r"vida\s+[uú]til[^.;\d]{0,30}(\d{2,3}[.,]?\d{3})\s*horas"], t)
     if v:
         s.vida_util_horas = num(v.replace(" ", "").replace(".", ""))
 

@@ -123,6 +123,7 @@ def analizar(filecode: str, nombre_doc: str = "", avisar=lambda paso: None,
     el progreso sin que este módulo dependa de Streamlit.
     """
     from contenedores import abrir                               # noqa: PLC0415
+    import texto_office                                          # noqa: PLC0415
     from descargar_documento import descargar                    # noqa: PLC0415
 
     salida = {"ok": False, "paso": "", "motivo": "", "filecode": filecode}
@@ -155,9 +156,13 @@ def analizar(filecode: str, nombre_doc: str = "", avisar=lambda paso: None,
     salida["archivos"] = [d.nombre for d in abierto.documentos]
 
     doc = abierto.mejor
-    if doc is None or doc.tipo != "pdf":
-        salida["motivo"] = ("El expediente no trae ningún PDF legible. "
+    if doc is None:
+        salida["motivo"] = ("El expediente no trae ningún documento legible. "
                             f"Contiene: {', '.join(salida['archivos'][:6]) or 'nada'}")
+        return salida
+    if doc.tipo != "pdf" and doc.tipo not in texto_office.TIPOS:
+        salida["motivo"] = (f"El documento principal es de tipo {doc.tipo} («{doc.nombre}») y el lector entiende "
+                            f"PDF y Word. Contiene: {', '.join(salida['archivos'][:6]) or 'nada'}")
         return salida
     salida["documento"] = doc.nombre
     salida["clase"] = doc.clase
@@ -165,16 +170,25 @@ def analizar(filecode: str, nombre_doc: str = "", avisar=lambda paso: None,
     # --- 3. leer ------------------------------------------------------------
     avisar(f"Leyendo «{doc.nombre[:48]}»")
     salida["paso"] = "lectura"
-    try:
-        from extractor import localizar                          # noqa: PLC0415
-        bloque = localizar(doc.ruta)
-    except ImportError as e:
-        salida["motivo"] = (f"Falta una librería para leer PDF ({e.name}). "
-                            f"Instalá:  pip install pypdf pdfplumber")
-        return salida
-    except Exception as e:                                       # noqa: BLE001
-        salida["motivo"] = f"No se pudo leer el PDF: {type(e).__name__}: {e}"
-        return salida
+    if doc.tipo in texto_office.TIPOS:
+        # Word no tiene páginas fijas: se lee entero.
+        from extractor import Bloque                              # noqa: PLC0415
+        crudo = texto_office.texto(doc.ruta, doc.tipo)
+        if not crudo.strip():
+            salida["motivo"] = f"«{doc.nombre}» es un Word del que no se pudo rescatar texto (suelen ser imágenes pegadas)."
+            return salida
+        bloque = Bloque(texto=crudo, origen="word")
+    else:
+        try:
+            from extractor import localizar                          # noqa: PLC0415
+            bloque = localizar(doc.ruta)
+        except ImportError as e:
+            salida["motivo"] = (f"Falta una librería para leer PDF ({e.name}). "
+                                f"Instalá:  pip install pypdf pdfplumber")
+            return salida
+        except Exception as e:                                       # noqa: BLE001
+            salida["motivo"] = f"No se pudo leer el PDF: {type(e).__name__}: {e}"
+            return salida
 
     salida["origen"] = getattr(bloque, "origen", "?")
     salida["paginas"] = list(getattr(bloque, "paginas", []) or [])

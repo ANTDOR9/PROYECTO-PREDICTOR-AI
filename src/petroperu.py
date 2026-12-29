@@ -25,6 +25,7 @@ Uso:
     python src/petroperu.py            # descarga todas las paginas
     python src/petroperu.py --debug    # guarda HTML crudo pagina 1 para revisar
 """
+import filtro
 import argparse, os, re, sqlite3, unicodedata
 from urllib.parse import urljoin
 
@@ -52,10 +53,10 @@ def norm(t):
 
 
 def coincide(texto, claves, excluir):
-    if any(x in texto for x in excluir):
+    if filtro.excluido(texto, excluir):
         return None
     for clave in claves:
-        toks = [t for t in clave.split() if len(t) >= 4]
+        toks = filtro.terminos(clave)  # también los cortos: tv, led
         if toks and all(re.search(rf"\b{re.escape(t)}(?:es|s)?\b", texto) for t in toks):
             return clave
     return None

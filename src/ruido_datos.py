@@ -47,7 +47,7 @@ def guardar(fig, carpeta: Path, nombre: str, pie: str = ""):
     ruta = carpeta / nombre
     fig.savefig(ruta, dpi=150)
     plt.close(fig)
-    print("  ✓", ruta.name)
+    print("  OK", ruta.name)
 
 
 def abrev(v):

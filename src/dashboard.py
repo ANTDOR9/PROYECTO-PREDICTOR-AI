@@ -8,7 +8,7 @@ sean fuentes claramente distintas con su propia metodologia):
   - Peru Compras  -> Ordenes por Acuerdo Marco (Catalogos Electronicos)
   - PetroPeru     -> Avisos de Contratacion Futura (senal temprana)
 """
-import os, sqlite3, sys
+import json, os, sqlite3, sys
 import pandas as pd
 import streamlit as st
 import yaml
@@ -18,6 +18,7 @@ for _sub in ("src", os.path.join("src", "ia")):
     if os.path.join(BASE, _sub) not in sys.path:
         sys.path.insert(0, os.path.join(BASE, _sub))
 import estilo
+import filtro
 ANCHO = estilo.ANCHO
 
 def cfg():
@@ -108,12 +109,29 @@ def _colorea(fila):
 
 def etiqueta_de(texto, etiquetas, excluir):
     # palabra completa (\b), no subcadena -- mismo fix que extract.py/vigentes.py
-    if any(x in texto for x in excluir): return None
+    if filtro.excluido(texto, excluir): return None
     for et in etiquetas:
-        toks = [t for t in _norm(et).split() if len(t) >= 4]
+        toks = filtro.terminos(_norm(et))  # también los cortos: tv, led
         if toks and all(re.search(rf"\b{re.escape(t)}(?:es|s)?\b", texto) for t in toks):
             return et
     return None
+
+def fuentes_al_dia():
+    """Fecha real de cada fuente, según la última actualización semanal."""
+    try:
+        with open(os.path.join(BASE, "data", "historial_oficial", "estado_fuentes.json"), encoding="utf-8") as f: e = json.load(f)
+    except (OSError, ValueError): return ""
+    n = {"vigentes": "SEACE", "oece": "Historial OECE", "perucompras": "Perú Compras", "petroperu": "PetroPerú", "bnacion": "Banco de la Nación"}
+    return "Bajado: " + " · ".join(f"{n.get(k, k)} {v['bajado'][8:10]}/{v['bajado'][5:7]}" + ("" if v.get("ok") else " (la última vez falló)")
+                                   for k, v in e.items() if v.get("bajado"))
+
+def textos_vigentes(df):
+    """Los textos de cada proceso (descripción y todos sus ítems) por separado, ya normalizados."""
+    items = df["texto_items"] if "texto_items" in df.columns else pd.Series("", index=df.index)
+    return [[_norm(d)] + [_norm(x) for x in str(i or "").split(" | ") if x] for d, i in zip(df["descripcion"].fillna(""), items.fillna(""))]
+
+def etiqueta_en(textos, etiquetas, excluir):
+    return next((e for e in (etiqueta_de(t, etiquetas, excluir) for t in textos) if e), None)
 
 # ---- Busqueda avanzada (Etapa 1 -- SEACE Historico) ----
 TAMANOS_PULGADAS = ["65", "75", "86", "98"]
@@ -311,9 +329,8 @@ def vista_seace():
             excluir = [_norm(e) for e in _separar(txt_excluir)]
 
             df = df.copy()
-            df["_texto"] = (df["objeto"].fillna("") + " " + df["descripcion"].fillna("") + " " +
-                             df["nomenclatura"].fillna("") + " " + df["entidad"].fillna("")).apply(_norm)
-            df["Etiqueta"] = df["_texto"].apply(lambda t: etiqueta_de(t, etiquetas, excluir))
+            df["_texto"] = textos_vigentes(df)
+            df["Etiqueta"] = df["_texto"].apply(lambda ts: etiqueta_en(ts, etiquetas, excluir))
             rel = df[df["Etiqueta"].notna()].drop(columns=["_texto"])
 
             est = rel["fecha_fin_inscripcion"].apply(estado_por_fecha)
@@ -335,6 +352,11 @@ def vista_seace():
             c1.metric("Oportunidades encontradas", len(f))
             c2.metric("Etiquetas activas", len(etiquetas))
             c3.metric("Procesos revisados", f"{len(df):,}")
+            dentro = [x for i, x in filtro.pantallas_en_bases().items() if i in set(df["id"].astype(str)) and (estado_por_fecha(
+                "/".join(reversed(x["cierre"][:10].split("-"))) + x["cierre"][10:])[1] or 0) >= 0]
+            if dentro:
+                st.info("**Piden pantallas interactivas dentro de sus bases, aunque el título no lo diga** (última lectura semanal):\n\n" + "\n".join(
+                    f"- [{x['nomenclatura']}]({x['enlace']}) · {x['entidad']} · {x['pide']} · **{x['sugerencia']}**" for x in dentro))
 
             if f.empty:
                 st.warning("Ninguna oportunidad vigente coincide con las etiquetas actuales. "
@@ -374,6 +396,9 @@ def vista_seace():
 
             hcol1, hcol2 = st.columns([3, 1])
             hcol1.subheader("Historico de adjudicaciones")
+            st.caption("Historial oficial OECE/SEACE desde 2023. «fecha» es la de convocatoria. Los montos son solo adjudicaciones "
+                       "vigentes en soles; una celda vacía significa que la fuente no lo dice. El precio unitario solo aparece "
+                       "cuando la compra fue de un único bien.")
             if "hist_avanzado" not in st.session_state:
                 st.session_state.hist_avanzado = False
             if hcol2.button("🔍 Búsqueda histórico avanzado", key="btn_hist_avanzado", **ANCHO):
@@ -669,7 +694,7 @@ def vista_comparador():
 
     actualizada = (datetime.fromtimestamp(os.path.getmtime(db)).strftime("%d/%m/%Y %H:%M")
                    if os.path.exists(db) else "—")
-    c1.caption(f"Procesos convocados en {anio}. Base actualizada: {actualizada}.")
+    c1.caption(f"Procesos convocados en {anio}. Base actualizada: {actualizada}. {fuentes_al_dia()}")
 
     # --- solo el año en curso y solo el rubro ----------------------------------------
     conv = pd.to_datetime(df["fecha_convocatoria"], dayfirst=True, errors="coerce", format="mixed")
@@ -679,9 +704,8 @@ def vista_comparador():
     if isinstance(claves_cfg, dict):
         claves_cfg = [t for terms in claves_cfg.values() for t in terms]
     excluir = [_norm(e) for e in cfg().get("palabras_excluir", [])]
-    df["_texto"] = (df["objeto"].fillna("") + " " + df["descripcion"].fillna("") + " " +
-                    df["nomenclatura"].fillna("") + " " + df["entidad"].fillna("")).apply(_norm)
-    df["Etiqueta"] = df["_texto"].apply(lambda t: etiqueta_de(t, claves_cfg, excluir))
+    df["_texto"] = textos_vigentes(df)
+    df["Etiqueta"] = df["_texto"].apply(lambda ts: etiqueta_en(ts, claves_cfg, excluir))
 
     f1, f2 = st.columns([3, 2])
     txt = f1.text_input("Buscar en entidad, nomenclatura o descripcion", key="cmp_txt")

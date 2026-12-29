@@ -7,7 +7,7 @@
 Por cada oportunidad vigente del rubro:
   1. la IA confirma si es de verdad un panel interactivo (descarta falsos positivos)
   2. cruza el tamaño pedido con las fichas de BTOUCH y la competencia
-  3. el predictor estima qué empresas probablemente se presenten
+  3. el predictor estima qué empresas probablemente se registren (no quién ofertará)
   4. la IA redacta 2-3 líneas: por qué mirarla y qué verificar
 Escribe data/alertas/alerta_AAAA-MM-DD.md.
 """
@@ -24,6 +24,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 for sub in ("", "ia", "ml"):
     sys.path.insert(0, str(RAIZ / "src" / sub) if sub else str(RAIZ / "src"))
 
+import filtro  # noqa: E402
 import vigentes as V  # noqa: E402
 from fichas import por_tamano  # noqa: E402
 
@@ -65,13 +66,13 @@ def candidatas(hoy: date):
     claves, excluir = cfg["palabras_clave"], cfg["palabras_excluir"]
     con = sqlite3.connect(DB)
     con.row_factory = sqlite3.Row
-    filas = []
+    filas, leidas = [], filtro.pantallas_en_bases()      # también las que piden pantallas solo dentro de sus bases
     for r in con.execute("select * from vigentes"):
         fin = fecha(r["fecha_fin_inscripcion"])
         if not fin or fin < hoy:
             continue
-        texto = V.norm(f"{r['objeto']} {r['descripcion']}")
-        if V.coincide(texto, [V.norm(c) for c in claves], [V.norm(x) for x in excluir]):
+        textos = [r["descripcion"] or ""] + ((r["texto_items"] or "").split(" | ") if "texto_items" in r.keys() else [])
+        if str(r["id"]) in leidas or filtro.en_alguno([V.norm(t) for t in textos], [V.norm(c) for c in claves], [V.norm(x) for x in excluir]):
             d = dict(r)
             d["dias"] = (fin - hoy).days
             filas.append(d)
@@ -118,7 +119,7 @@ def redactar(f):
         hechos.append(f"Tamaño pedido: {f['pulg']} pulgadas. Fichas con ese tamaño: "
                       + (", ".join(f"{x.marca} {x.modelo}" for x in f["fichas"]) or "ninguna"))
     if f.get("rivales"):
-        hechos.append("Competidores probables (probabilidad estimada): "
+        hechos.append("Empresas que probablemente se REGISTREN (registrarse no es ofertar): "
                       + ", ".join(f"{r['nombre']} {r['prob']:.0%}" for r in f["rivales"][:5]))
     return chat("Eres analista comercial de una empresa de paneles interactivos BTOUCH. "
                 "Con los hechos dados escribe 2 o 3 líneas en español: por qué conviene mirar esta "
@@ -127,6 +128,8 @@ def redactar(f):
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")      # consola o registro sin emojis
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--actualizar", action="store_true")
@@ -178,7 +181,7 @@ def main() -> int:
             L.append("Fichas de ese tamaño: " + (", ".join(f"{x.marca} {x.modelo}" for x in f["fichas"])
                                                  or "ninguna en el catálogo"))
         if f.get("rivales"):
-            L.append("Competidores probables: " + "; ".join(
+            L.append("Probables inscritos (registrarse no es ofertar): " + "; ".join(
                 f"{r['nombre']} ({r['prob']:.0%})" for r in f["rivales"]))
         if usar_ia:
             try:

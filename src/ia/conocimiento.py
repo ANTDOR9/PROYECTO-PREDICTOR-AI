@@ -227,7 +227,7 @@ def _texto_empresa(h: list[tuple[str, str]]) -> str:
     g = lambda k: d.get(k, [None])[0]   # noqa: E731
     s = [f"{g('Empresa')} (RUC {g('RUC')})."]
     if g("Participaciones (2023-2026)"):
-        s.append(f"Se presentó a {g('Participaciones (2023-2026)')} procesos de pantallas o pizarras "
+        s.append(f"Se registró en {g('Participaciones (2023-2026)')} procesos de pantallas o pizarras "
                  f"interactivas entre 2023 y 2026 y resultó adjudicada en {g('Adjudicadas')}.")
     if g("Años activos"):
         s.append(f"Estuvo activa {g('Años activos')} años, en {g('Zonas distintas')} zonas y "
@@ -296,7 +296,7 @@ def _sin_ficha(con, ruc: str, otras: list[str]) -> dict:
     h, _ = _hechos_empresa(con, ruc)
     d = dict(h)
     texto = (f"No tengo la ficha técnica de los equipos que presenta {d['Empresa']}: mi base de datos guarda "
-             "quién se presentó, cuántas veces y quién ganó, pero no las especificaciones de los productos "
+             "quién se registró, cuántas veces y quién ganó, pero no las especificaciones de los productos "
              "que ofertan los postores.")
     marca = d.get("Marca(s) de pantalla")
     if marca and norm(marca).startswith("sin evidencia"):
@@ -304,7 +304,7 @@ def _sin_ficha(con, ruc: str, otras: list[str]) -> dict:
     elif marca:
         texto += f" Solo consta que trabaja con la marca: {marca}."
     if d.get("Participaciones (2023-2026)"):
-        texto += (f" Sí sé que se presentó a {d['Participaciones (2023-2026)']} procesos y fue adjudicada "
+        texto += (f" Sí sé que se registró en {d['Participaciones (2023-2026)']} procesos y fue adjudicada "
                   f"en {d.get('Adjudicadas', '0')}.")
     texto += (" Para saber qué modelo ofrece, hay que revisar su oferta o el acta de otorgamiento de la "
               "buena pro en el expediente de un proceso en el que participó.")
@@ -325,7 +325,7 @@ def ranking_general(con) -> dict | None:
             return _respuesta(
                 ["empresa", "puntaje", "participaciones", "adjudicadas", "marca_pantalla"], filas,
                 "Las 10 empresas con mayor puntaje en el ranking de competidores de pantallas "
-                "interactivas 2023-2026. Es un ranking del historial, no una predicción para un proceso "
+                "interactivas 2023-2026. «participaciones» son registros, no ofertas. Es un ranking del historial, no una predicción para un proceso "
                 "concreto: para eso cita la nomenclatura de un proceso vigente.")
     if _tabla(con, "postores"):
         filas = con.execute(
@@ -333,7 +333,7 @@ def ranking_general(con) -> dict | None:
             "group by ruc order by participaciones desc limit 10").fetchall()
         if filas:
             return _respuesta(["empresa", "participaciones", "ganadas"], filas,
-                              "Las 10 empresas que más veces se presentaron según el historial de postores. "
+                              "Las 10 empresas que más veces se registraron según el historial oficial (registrarse no es ofertar). "
                               "Es un conteo histórico, no una predicción para un proceso concreto.")
     return None
 

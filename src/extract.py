@@ -9,6 +9,7 @@ Uso:
     python src/extract.py                 # descarga los anios de config.yaml
     python src/extract.py --archivo x.jsonl   # usa un archivo local (o .jsonl.gz)
 """
+import filtro
 import argparse, gzip, io, json, os, re, sqlite3, sys, unicodedata
 from datetime import datetime
 
@@ -115,7 +116,7 @@ def coincide_alguno(candidatos, claves, excluir):
     return any(coincide(c, claves, excluir) for c in candidatos)
 
 def coincide(texto_norm, claves, excluir):
-    if any(x in texto_norm for x in excluir):
+    if filtro.excluido(texto_norm, excluir):
         return False
     # Una clave calza si TODAS sus palabras (>=4 letras) aparecen en el texto,
     # COMO PALABRA COMPLETA (\b...\b), no como subcadena.
@@ -127,7 +128,7 @@ def coincide(texto_norm, claves, excluir):
     # porque el plural empieza igual y "\b" no exige fin de palabra exacto
     # aqui -- se usa una version simple que exige inicio de palabra.
     for clave in claves:
-        tokens = [t for t in clave.split() if len(t) >= 4]
+        tokens = filtro.terminos(clave)  # también los cortos: tv, led
         if tokens and all(re.search(rf"\b{re.escape(t)}(?:es|s)?\b", texto_norm) for t in tokens):
             return True
     return False
