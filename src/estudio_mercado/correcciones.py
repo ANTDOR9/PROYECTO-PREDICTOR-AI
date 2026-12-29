@@ -1,0 +1,21 @@
+"""Cambios frente a la primera versión del estudio (23/12/2026): dato, antes, ahora, motivo."""
+CORR=[
+("Convocatorias en las que participó Brighter","8 de 61 (sur: 8 de 39, 20.5%)","10 de 61 (sur: 10 de 39, 25.6%)","Faltaban dos ofertas en consorcio con Peruana de Informática en la Universidad de Juliaca (AS-SM-12-2025-UNAJ/CS-1 y CS-2). Los datos abiertos no muestran a los integrantes; aparecen en las actas del SEACE."),
+("Ofertas de Brighter","4","6 (4 sola y 2 en consorcio)","Mismo motivo."),
+("Ofertas admitidas","No se informaba","4 de 6","Las dos ofertas en consorcio no fueron admitidas por especificaciones técnicas."),
+("Éxito sobre ofertas","2 de 4 (50%)","2 de 6 (33%)","Mismo motivo. Las victorias, el monto (S/ 2,634,000), la cuota (14.5%) y los puestos no cambian."),
+("Compras del sur sin Brighter","24, por S/ 10,683,750","23, por S/ 9,238,750","Juliaca 2025 (S/ 1,445,000) sale de la lista: Brighter sí ofertó, en consorcio."),
+("Consorcios con Brighter","«No hay evidencia»","Dos, ambos con Peruana de Informática","No se habían leído las actas de esos procesos."),
+("Integrantes de «Consorcio Innovación Tecnológica»","«No se puede afirmar que sean las mismas empresas»","NRC Corporaciones está en los tres, con socios distintos (S/ 3,958,000 en total)","Los reportes de buena pro del SEACE publican los integrantes. NRC tenía 10% en Juliaca 2025 y 50% en Juliaca 2026."),
+("Convocatorias con ofertas conocidas","34 de 61","58 de 61","Se descargaron los reportes y actas que faltaban, uno por uno y con pausas. El SEACE no volvió a bloquear."),
+("Ofertas por compra en 2025 (mediana)","3.5","3","Con la cobertura completa."),
+("Coincidencias con Standar","8 procesos; ambos ofertaron en 1","10 procesos; ambos ofertaron en 2","Se suman las dos convocatorias de Juliaca 2025."),
+("Juliaca 2026, monto por pantalla","S/ 11,702 (178 unidades)","S/ 26,367 como máximo (79 pantallas)","Las 178 unidades son 79 pantallas y 99 UPS. El monto lleva además soportes e instalación, así que no es el precio de la pantalla sola."),
+("Juliaca 2025, precio por pantalla","No publicado","S/ 45,660, con OPS, soporte, cámara y estabilizador","Está en el contrato."),
+("Junín LP-33 2024, precio de la pantalla de 75\"","S/ 12,600","S/ 12,400","El contrato separa el estabilizador (S/ 200)."),
+("CENEPRED 2025, monto por pantalla","S/ 28,605 (promedio de 9)","S/ 8,610 la de 86\" y S/ 37,348 la de 105\"","El promedio mezclaba dos tamaños, OPS, cámaras y racks. El contrato los separa."),
+("Islay 2024, precio de la pantalla","No publicado","S/ 8,938","La orden separa el pedestal (S/ 1,200)."),
+("Precios comparados con la lista BTOUCH","15 compras mezcladas","5 compras de 75\" y 86\" con precio de pantalla sola","De 49 compras, 40 incluyen soporte, OPS, UPS u otros bienes en el monto y 3 no se pueden determinar. Las otras 6 son de pantalla sola, pero una no fija el tamaño."),
+("Conclusión en 98 pulgadas","«98 pulgadas sí»: la lista BTOUCH entra en los precios pagados","Retirada: no se puede afirmar","Ninguna de las seis compras de 98\" publica el precio de la pantalla sola."),
+("Conclusión en 86 pulgadas","5 de 6 compras de 2025-2026 bajo la lista","8 de 17 compras bajo la lista","Se mantiene con matiz. Siete de esas ocho incluían soporte u otros bienes, así que la pantalla sola costó aún menos. Las otras nueve no prueban lo contrario."),
+]
