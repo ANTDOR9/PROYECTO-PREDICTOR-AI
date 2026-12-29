@@ -62,12 +62,28 @@ assert res["Brillo"] == A.NO and res["Memoria RAM"] == A.SI
 ocr = A.comparar({k: {**v, "origen": "ocr"} for k, v in e65.items()} | {"tamano_pulgadas": {"valor": 65, "pagina": 1, "origen": "ocr", "documento": "", "cita": ""}})[1]
 assert ocr and all(x["resultado"] == A.PC for x in ocr)              # lo leído por OCR nunca se da por confirmado
 
+# ---- disponibilidad declarada por Brighter: ni cumple ni incumple; una posibilidad futura no cuenta
+import fichas                                                        # noqa: E402
+assert {f.sistema_operativo for f in fichas.TODAS if f.marca == "BTOUCH"} == {"Android 15"}     # la ficha no se toca
+A.DECLARADO, A.A_MANO = tmp / "declarado.json", tmp / "mano.json"
+req = lambda v, o="texto": {k: {"valor": x, "pagina": 1, "origen": o, "documento": "", "cita": ""} for k, x in (("tamano_pulgadas", 86), ("sistema_operativo", v), ("brillo_cdm2", 450))}  # noqa: E731
+fila = lambda v, e, o="texto": next(x for x in A.comparar(req(v, o))[1] if x["exigencia"] == e)  # noqa: E731
+assert fila("Android 16", "Sistema operativo")["resultado"] == A.NO  # sin la nota, manda la ficha
+A.DECLARADO.write_text(json.dumps({"disponible": [{"campo": "sistema_operativo", "valor": "Android 16", "fecha": "29/12/2026"}], "solo_posibilidad": [{"campo": "sistema_operativo", "valor": "Android 17"}]}), encoding="utf-8")
+for o in ("texto", "ocr", "mano"):
+    q = fila("Android 16", "Sistema operativo", o); assert q["resultado"] == A.PC and q["falta_ficha"] and "Falta ficha del fabricante" in q["nota"] and "Android 15" in q["btouch"], (o, q)
+assert fila("Android 17", "Sistema operativo")["resultado"] == A.NO and fila("Android 15", "Sistema operativo")["resultado"] == A.SI and fila("Android 16", "Brillo")["resultado"] == A.NO
+assert "no cumple" in fila("Android 16", "Brillo", "ocr")["nota"]
+A.A_MANO.write_text(json.dumps([{"nomenclatura": "LP-7", "pulgadas": 86, "sha256": "abc", "campo": "sistema_operativo", "valor": "Android 16", "pagina": 37, "cita": "Android 16 (EDLA) o superior"}]), encoding="utf-8")
+m, v = A.a_mano({"sha256": "abc"}, "LP-7", 86); assert m["sistema_operativo"]["origen"] == "mano" and v == 0
+assert A.a_mano({"sha256": "otro"}, "LP-7", 86) == ({}, 1) and A.a_mano({"sha256": "abc"}, "LP-8", 86) == ({}, 0)   # si cambian las bases, no se arrastra
+
 # ---- reglas fijas
 ya = dt.datetime(2026, 12, 29, 9); D_ = lambda n: ya + dt.timedelta(days=n)  # noqa: E731
 base = dict(cierre=D_(10), ofertas=D_(11), bases_ok=True, pide_interactiva=True, otros=[], ilegibles=0, mencion=None, btouch=[{"resultado": A.SI, "origen": "texto"}], fin_consultas=D_(-1), pulgadas=86, medido=.9)
 for cambio, regla in (({"cierre": D_(-1)}, "1"), ({"bases_ok": False}, "2"), ({"pide_interactiva": False}, "3"), ({"pide_interactiva": False, "ilegibles": 2}, "2"), ({"pide_interactiva": False, "otros": [("televisor", 1, "texto")]}, "4"),
                       ({"pide_interactiva": False, "mencion": {"pagina": 3}}, "5"), ({"btouch": [{"resultado": A.NO, "origen": "texto"}], "fin_consultas": D_(2)}, "6"), ({"btouch": [{"resultado": A.NO, "origen": "texto"}]}, "7"),
-                      ({"btouch": [{"resultado": A.PC, "origen": "ocr"}]}, "8"), ({"medido": .3}, "8"), ({"ofertas": D_(3)}, "9"), ({}, "10")):
+                      ({"btouch": [{"resultado": A.PC, "origen": "ocr"}]}, "8"), ({"medido": .3}, "8"), ({"btouch": [{"resultado": A.PC, "origen": "texto", "falta_ficha": True}]}, "8"), ({"ofertas": D_(3)}, "9"), ({}, "10")):
     assert A.sugerir({**base, **cambio}, ya) == regla, (cambio, regla)
 
 # ---- estados, cambios y archivos (también cuando no hay nada abierto)
@@ -90,4 +106,11 @@ for k, abi in (("con", [ab]), ("sin", [])):
     assert ("no hay ninguna licitación abierta" in txt) == (k == "sin") and "no se pudo actualizar Perú Compras" in txt and "20/12/2026" in txt
     wb = load_workbook(tmp / f"{k}.xlsx"); con_precio = [w_.title for w_ in wb for f in w_.iter_rows(values_only=True) if 98765 in f]
     assert con_precio == ["USO INTERNO"] and "98,765" not in txt     # los precios propios solo salen en su hoja
+# ---- no se pisa un archivo que alguien cambió
+import importlib.util as iu                                          # noqa: E402
+sp = iu.spec_from_file_location("orquestador", RAIZ / "src/semanal/semanal.py"); S = iu.module_from_spec(sp); sp.loader.exec_module(S)
+S.ESCRITOS, R.FOTOS, filtro.LEIDAS = tmp / "escritos.json", tmp / "fotos", tmp / "leidas.json"
+a1 = S.escribir(D, tmp / "sal"); assert S.escribir(D, tmp / "sal") == a1
+a1[0].write_bytes(b"cambiado por Gato"); a2 = S.escribir(D, tmp / "sal")
+assert a2[0] != a1[0] and a1[0].read_bytes() == b"cambiado por Gato" and a2[1] == a1[1]
 print("OK: resumen semanal verificado")

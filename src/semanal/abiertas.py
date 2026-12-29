@@ -27,10 +27,13 @@ REGLAS = [
     ("5", REVISAR, "Las bases nombran pantallas interactivas, pero no se encontraron sus especificaciones: hay que ver la página a mano."),
     ("6", REVISAR, "Pide pantallas interactivas y BTOUCH no cumple alguna exigencia, pero aún se pueden presentar consultas u observaciones."),
     ("7", PASAR, "Pide pantallas interactivas, BTOUCH no cumple alguna exigencia y ya cerró el plazo de consultas."),
-    ("8", REVISAR, "Pide pantallas interactivas, pero falta confirmar datos en las bases (páginas escaneadas, tamaño, o menos del 60 % de exigencias comprobadas)."),
+    ("8", REVISAR, "Pide pantallas interactivas, pero falta confirmar datos en las bases (páginas escaneadas, tamaño, o menos del 60 % de exigencias comprobadas) o falta la ficha del fabricante."),
     ("9", REVISAR, "Pide pantallas interactivas y BTOUCH cumple lo comprobado, pero quedan menos de 5 días para ofertar."),
     ("10", OFERTAR, "Pide pantallas interactivas, BTOUCH cumple todo lo comprobado (60 % o más de lo exigido) y quedan 5 días o más."),
 ]
+#: Notas que Brighter edita a mano (carpeta local, fuera de git). No cambian ninguna ficha técnica.
+DECLARADO = RAIZ / "data/fuentes/disponibilidad_declarada_brighter.json"
+A_MANO = RAIZ / "data/fuentes/lecturas_a_mano.json"
 MOTIVO = {n: m for n, _, m in REGLAS}
 
 _INTER = re.compile(r"\b(?:pantalla|pizarra|panel|monitor|display|televisor|equipo)(?:es|s)?\s+(?:[\w,:]+\s+){0,3}interac\w{2,7}\b")          # «interactna», «interactlva»: errores típicos del OCR
@@ -167,6 +170,25 @@ def exigencias(pags, inter, pulgadas=None):
     return out
 
 
+def _json(ruta, vacio):
+    return json.loads(Path(ruta).read_text(encoding="utf-8")) if Path(ruta).exists() else vacio
+
+
+def declarado(campo, exigido):
+    """Nota si Brighter declaró disponible lo exigido sin ficha que lo acredite. Lo marcado como posibilidad futura no cuenta."""
+    n = lambda s: int((re.search(r"\d+", str(s)) or [0])[0])
+    for d in _json(DECLARADO, {}).get("disponible", []):
+        if d.get("campo") == campo and n(exigido) and n(d["valor"]) >= n(exigido):
+            return f"Falta ficha del fabricante: Brighter declaró el {d['fecha']} que puede ofertar {d['valor']}, sin precisar modelo."
+    return ""
+
+
+def a_mano(b, nomenclatura, pulgadas):
+    """({campo: exigencia}, desactualizadas): lo que una persona leyó en estas mismas bases. Si el archivo cambió, no se usa."""
+    L = [x for x in _json(A_MANO, []) if x["nomenclatura"] == nomenclatura and x["pulgadas"] == pulgadas]; ok = [x for x in L if x["sha256"] == b.get("sha256")]
+    return {x["campo"]: {"valor": x["valor"], "pagina": x["pagina"], "origen": "mano", "documento": b.get("titulo"), "cita": x["cita"]} for x in ok}, len(L) - len(ok)
+
+
 def comparar(req):
     """(modelo BTOUCH, filas, medido): compara con el modelo del tamaño pedido o, si no existe, el inmediato superior."""
     import evaluar_licitacion as Ev, fichas
@@ -181,8 +203,10 @@ def comparar(req):
         d = req[v.campo]; e = {Ev.CUMPLE: SI, Ev.NO_CUMPLE: NO}.get(v.resultado, PC); nota = v.nota
         if v.campo == "tamano_pulgadas" and e == NO and r.ficha.tamano_pulgadas > pul: e, nota = PC, "BTOUCH ofrece el tamaño superior; confirmar que las bases digan «como mínimo»."
         if v.campo == "contraste" and e == NO and re.search(r"din", d["cita"], re.I): e, nota = PC, "Piden contraste dinámico y la ficha BTOUCH solo declara el estático: pedirlo al fabricante."
+        dec = declarado(v.campo, v.exigido) if e == NO else ""
+        if dec: e, nota = PC, dec
         if d["origen"] == "ocr" and e != PC: nota = f"Leído por OCR (parece: {e.lower()}). {nota}".strip(); e = PC
-        filas.append({"exigencia": v.etiqueta, "pide": str(v.exigido), "btouch": str(v.ofrecido), "resultado": e, "nota": nota, "cita": d["cita"], "pagina": d["pagina"], "documento": d["documento"], "origen": d["origen"]})
+        filas.append({"exigencia": v.etiqueta, "pide": f"{v.exigido:g}" if isinstance(v.exigido, float) else re.sub(r"^(\d+)\.0$", r"\1", str(v.exigido)), "btouch": str(v.ofrecido), "resultado": e, "nota": nota, "cita": d["cita"], "pagina": d["pagina"], "documento": d["documento"], "origen": d["origen"], "falta_ficha": bool(dec)})
     return f"{r.ficha.marca} {r.ficha.modelo}", filas, r.medido
 
 
@@ -195,7 +219,7 @@ def sugerir(f, ahora):
         if f["mencion"]: return "5"
         return "3" if not f["ilegibles"] else "2"
     if any(x["resultado"] == NO for x in f["btouch"]): return "6" if f["fin_consultas"] and f["fin_consultas"] >= ahora else "7"
-    if not f["pulgadas"] or f["medido"] < .6 or any(x["origen"] == "ocr" for x in f["btouch"]): return "8"
+    if not f["pulgadas"] or f["medido"] < .6 or any(x["origen"] == "ocr" or x.get("falta_ficha") for x in f["btouch"]): return "8"
     if not f["ofertas"] or (f["ofertas"].date() - ahora.date()).days < 5: return "9"
     return "10"
 
@@ -221,6 +245,7 @@ def analizar(d, ahora=None, ficha=None, bajar=None):
         dif = [n for n, a, b in (("nomenclatura", x.get("nomenclatura"), f["nomenclatura"]), ("cierre", c1 and c1.date(), f["cierre"] and f["cierre"].date()),
                                  ("presentación de ofertas", o0 and o0.date(), f["ofertas"] and f["ofertas"].date())) if a and a != b]
         f["contraste"] = "Coincide con la ficha" if not dif else "La lista y la ficha difieren en: " + ", ".join(dif) + " (se usa la ficha)"
+        f["objeto"] = x.get("descripcionObjeto") or f["objeto"]
         f["cierre"], f["ofertas"], f["fin_consultas"] = c1 or f["cierre"], o0 or f["ofertas"], q1
         its = x.get("listaItems") or []; f["items"] = [(i.get("descripcion"), i.get("cantidad"), i.get("unidadMedia")) for i in its]
         f["lugar"] = " / ".join(sorted({str(i[k]).title() for i in its for k in ("departamento",) if i.get(k)})) or None
@@ -245,12 +270,14 @@ def analizar(d, ahora=None, ficha=None, bajar=None):
                 med = []
                 for q, z, pag, orig, lit in cu:
                     rz = exigencias(p, inter, z); rz["tamano_pulgadas"] = {"valor": float(z), "pagina": pag, "origen": orig, "documento": p[inter[0]][0], "cita": lit}
+                    man, viejas = a_mano(b, f["nomenclatura"], z); rz.update(man)
+                    if viejas: av.append(f"Hay {viejas} dato(s) leídos a mano en una versión anterior de las bases: no se usaron, hay que volver a leer.")
                     mod, fil, m = comparar(rz); med.append(m); f["btouch"] += [{**w, "modelo": mod, "pulgadas": z} for w in fil]
                 f["modelo"] = " y ".join(dict.fromkeys(w["modelo"] for w in f["btouch"] if w["modelo"])) or None; f["medido"] = min(med, default=0.0)
                 una = [q for q in f["items"] if _INTER.search(V.norm(q[0]))]
                 if not f["cantidad"] and len(una) == 1 and float(una[0][1] or 0) > 1: f["cantidad"] = una[0][1]
                 esc = sorted({w["pagina"] for w in f["btouch"] if w["origen"] == "ocr"})
-                if esc: av.append(f"Las especificaciones están en páginas escaneadas ({', '.join(map(str, esc))} del PDF). El programa reconoció {len(f['btouch'])} exigencias y puede haber más: léalas completas.")
+                if esc: av.append(f"Las especificaciones están en páginas escaneadas ({', '.join(map(str, esc))} del PDF). El programa reconoció {sum(w['origen'] == 'ocr' for w in f['btouch'])} exigencias y puede haber más: léalas completas.")
                 if not f["cantidad"]: av.append("Cantidad de pantallas: no se encontró escrita de forma clara; ver las bases.")
                 if not f["pulgadas"]: av.append("No se encontró el tamaño en pulgadas de forma clara.")
     f["regla"] = sugerir(f, ahora); f["sugerencia"] = next(s for n, s, _ in REGLAS if n == f["regla"]); f["motivo"] = MOTIVO[f["regla"]]; f["avisos"] = av
@@ -260,6 +287,13 @@ def analizar(d, ahora=None, ficha=None, bajar=None):
 #: Compras de equipos cuyo título no nombra pantallas pero que suelen llevarlas (aulas, auditorios): también se leen sus bases.
 _SUELEN = re.compile(r"\b(aulas?|auditorios?|multimedia|innovacion pedagogica|(?:equipamiento|acondicionamiento|equipos?) tecnologic\w*|salas? de (?:reunion|conferencia|simulacion|computo)\w*)\b")
 _AJENO = re.compile(r"\b(switch|red principal|seguridad|laboratorio|blusas?|camisas?|mobiliario escolar)\b")
+
+
+def limpiar_docs(dias=45):
+    """Borra los archivos de bases que este programa bajó hace más de `dias`; el texto leído se conserva."""
+    import shutil
+    for d in (CACHE / "docs").glob("*"):
+        if d.is_dir() and time.time() - d.stat().st_mtime > dias * 86400: shutil.rmtree(d, ignore_errors=True)
 
 
 def analizar_todas(db=DB, ahora=None):

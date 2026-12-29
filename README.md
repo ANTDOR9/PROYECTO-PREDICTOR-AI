@@ -367,3 +367,32 @@ La ficha de un proceso sale de `https://prod4.seace.gob.pe:8086/api/oportunidade
 Conviene saber que este análisis **falla seguido, y no por un defecto del
 panel**: solo cuatro de cada veintitrés expedientes entregan un requerimiento
 legible. Cuando no puede, el panel dice en qué paso se detuvo y por qué.
+
+## Resumen semanal
+
+`iniciar.bat semanal` hace todo en un paso:
+
+1. **Baja las fuentes** (SEACE vigentes, Perú Compras, PetroPerú, Banco de la Nación y los paquetes mensuales de la OECE
+   cuyo sello cambió). Cada una se baja aparte, se valida y recién entonces reemplaza a la anterior. Si una falla, queda lo
+   que había y el resumen lo dice con su fecha real.
+2. **Conecta el historial oficial** (`data/historial_oficial/historial.db`) con el tablero, el predictor, la alerta y el
+   asistente: fecha real de convocatoria, montos solo de adjudicaciones vigentes y columna `oferto` según las actas.
+   `postores` son empresas **registradas**: registrarse no es ofertar, y eso es lo que estima el predictor.
+3. **Lee las bases** de las abiertas del rubro y de las compras de equipos para aulas y auditorios (Word, PDF y escaneos con
+   el OCR de Windows, sin instalar nada) y compara la pantalla pedida con las fichas BTOUCH, citando frase y página.
+4. **Escribe Word y Excel** en `Descargas\PREDICTOR AI - resumen semanal`. La sugerencia (ofertar, revisar, dejar pasar) sale
+   de reglas fijas que están en el propio informe. Lo leído por OCR queda «por confirmar».
+
+Dos notas que se editan a mano, en `data/fuentes/` (no van a git):
+
+- `disponibilidad_declarada_brighter.json`: lo que Brighter dice que puede ofertar y todavía no tiene ficha. Si unas bases lo
+  exigen sale «por confirmar: falta ficha del fabricante», nunca «cumple». Lo de `solo_posibilidad` no se usa para evaluar.
+- `lecturas_a_mano.json`: exigencias que una persona leyó y el OCR no reconoció. Valen solo para ese mismo archivo de bases.
+
+Si el Word o el Excel de hoy está abierto o alguien lo cambió, no se reemplaza: sale otro con la hora en el nombre.
+
+`--sin-descargar` usa lo ya bajado. Registro de errores: `data/historial_oficial/semanal/registro.log`.
+Prueba: `python tests/test_semanal.py`.
+
+`programar_semanal.ps1` deja la tarea de Windows de los lunes a las 8:00. **No está activada**: hay que ejecutarlo una vez
+(`-SoloVer` muestra qué haría, `-Quitar` la elimina).

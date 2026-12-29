@@ -9,7 +9,7 @@
 """
 from __future__ import annotations
 
-import argparse, datetime as dt, json, logging, os, sqlite3, sys, traceback
+import argparse, datetime as dt, hashlib, json, logging, os, sqlite3, sys, traceback
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -20,12 +20,13 @@ import abiertas as A, conectar as C, filtro, fuentes as F, informe_semanal as I,
 SALIDA = Path.home() / "Downloads" / "PREDICTOR AI - resumen semanal"
 REGISTRO = RAIZ / "data/historial_oficial/semanal/registro.log"
 LISTA = RAIZ / "data/fuentes/lista_btouch_gobierno.json"
+ESCRITOS = RAIZ / "data/historial_oficial/semanal/escritos.json"   # huella de cada archivo tal como salió de aquí
 YARABAMBA = "2024-421-83"
 
 
 def reunir(ahora=None):
     """Todos los datos del resumen, sin descargar las fuentes grandes."""
-    ahora = ahora or dt.datetime.now(); abiertas, posibles, sobran = A.analizar_todas(ahora=ahora)
+    ahora = ahora or dt.datetime.now(); A.limpiar_docs(); abiertas, posibles, sobran = A.analizar_todas(ahora=ahora)
     of = C.ofertas_del_estudio(); M = R.mercado(); hoy = R.foto(M, abiertas, of); antes = R.foto_anterior(ahora.date().isoformat())
     ped = [a for a in abiertas if a["pide_interactiva"]]; riv, par = {}, {}
     for a in ped:
@@ -43,13 +44,17 @@ def reunir(ahora=None):
 
 
 def escribir(D, carpeta):
-    """Word y Excel con la fecha en el nombre. Si el de hoy está abierto en Word o Excel, se guarda otro con la hora."""
-    carpeta = Path(carpeta); carpeta.mkdir(parents=True, exist_ok=True); out = []
+    """Word y Excel con la fecha en el nombre. Si el de hoy está abierto o alguien lo cambió, no se toca: se guarda otro con la hora."""
+    carpeta = Path(carpeta); carpeta.mkdir(parents=True, exist_ok=True); out = []; sello = lambda r: hashlib.sha256(r.read_bytes()).hexdigest()
+    hechos = json.loads(ESCRITOS.read_text(encoding="utf-8")) if ESCRITOS.exists() else {}
     for hacer, ext in ((I.word, "docx"), (I.excel, "xlsx")):
         base = f"Resumen semanal {D['hoy']:%Y-%m-%d}"; ruta = carpeta / f"{base}.{ext}"; tmp = carpeta / f"~{base}.tmp.{ext}"; hacer(D, tmp)
-        try: os.replace(tmp, ruta)
+        try:
+            if ruta.exists() and hechos.get(str(ruta)) != sello(ruta): raise PermissionError("cambiado a mano")
+            os.replace(tmp, ruta)
         except PermissionError: ruta = carpeta / f"{base} {dt.datetime.now():%H-%M}.{ext}"; os.replace(tmp, ruta)
-        out.append(ruta)
+        out.append(ruta); hechos[str(ruta)] = sello(ruta)
+    ESCRITOS.parent.mkdir(parents=True, exist_ok=True); ESCRITOS.write_text(json.dumps(hechos, ensure_ascii=False, indent=1), encoding="utf-8")
     R.FOTOS.mkdir(parents=True, exist_ok=True); (R.FOTOS / f"foto_{D['hoy']:%Y-%m-%d}.json").write_text(json.dumps(D["foto"], ensure_ascii=False, indent=1), encoding="utf-8")
     filtro.LEIDAS.write_text(json.dumps({"fecha": str(D["hoy"]), "abiertas": [{"id": a["id"], "nomenclatura": a["nomenclatura"], "entidad": a["entidad"], "pide": I.pide(a), "sugerencia": a["sugerencia"], "cierre": str(a["cierre"] or ""), "enlace": a["enlace"]}
                                          for a in D["abiertas"] if a["pide_interactiva"]]}, ensure_ascii=False, indent=1), encoding="utf-8")

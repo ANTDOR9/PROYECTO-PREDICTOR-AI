@@ -17,6 +17,7 @@ iso = lambda s: SD if not s else "/".join(reversed(str(s)[:10].split("-")))
 _MENOR = {"De", "Del", "La", "Las", "Los", "El", "Y", "E", "En"}
 nombre = lambda s: " ".join(p.lower() if i and p in _MENOR else p for i, p in enumerate(str(s).title().split()))
 si = lambda s: {"True": "Sí", "False": "No", "—": SD}.get(str(s), str(s))
+marca = lambda m: SD if not m or str(m).lower() == "sin evidencia" else m
 larga = lambda d: f"{d.day} de {MESES[d.month - 1]} de {d.year}"
 oracion = lambda s: s if not s or not s.isupper() else s.capitalize()
 
@@ -26,6 +27,11 @@ def pide(a):
     if not a["pantallas"]: return SD
     t = " y ".join((f"{q} de {z:g}\"" if q else f"{z:g}\" (cantidad sin dato)") for q, z, *_ in a["pantallas"])
     return t + (" (por confirmar: leído de un escaneo)" if any(p[3] == "ocr" for p in a["pantallas"]) else "")
+
+
+def flojos(a):
+    """Exigencias que BTOUCH no cumple o, en lo leído de un escaneo, parece no cumplir."""
+    return "; ".join(f"{x['exigencia'].lower()} (piden {x['pide']}, BTOUCH {si(x['btouch'])}, pág. {x['pagina']})" for x in a["btouch"] if x["resultado"] == NO or "parece: no cumple" in x["nota"])
 
 
 def encontrado(otros):
@@ -119,14 +125,13 @@ def word(D, ruta):
     for a in I:
         d.add_heading(f"{nombre(a['entidad'])}: {pide(a).split(' (por')[0]}", 2)
         p = d.add_paragraph(); p.add_run(f"{a['sugerencia']}. ").bold = True; p.add_run(a["motivo"])
-        malos = [x["exigencia"].lower() + f" ({x['pide']}, BTOUCH {si(x['btouch'])}, pág. {x['pagina']})" for x in a["btouch"] if x["resultado"] == NO or "parece: no cumple" in x["nota"]]
-        if malos: p = d.add_paragraph(); p.add_run("Ojo, parece no cumplir: ").bold = True; p.add_run("; ".join(malos) + ".")
+        if flojos(a): p = d.add_paragraph(); p.add_run("Ojo, parece no cumplir: ").bold = True; p.add_run(flojos(a) + ".")
         d.add_paragraph(f"Compra: {oracion(a['objeto'])}")
         if a["fin_consultas"]: d.add_paragraph(f"Consultas y observaciones: hasta el {dia(a['fin_consultas'], True)}" + (" (todavía hay plazo)." if a["fin_consultas"] >= D["ahora"] else " (ya cerró)."))
         n, bien, mal = conteo(a)
         if a["btouch"]:
-            d.add_paragraph(f"¿BTOUCH cumple? Se comparó {len(a['btouch'])} exigencias con {a['modelo']}: {n[SI]} cumple, {n[NO]} no cumple, {n[PC]} por confirmar." + (f" De las que faltan confirmar, {bien} parecen cumplir y {mal} no, pero salen de un escaneo y hay que verlas en la página indicada." if bien or mal else ""))
-            tabla(["Exigencia", "Qué piden (página)", "BTOUCH", "Resultado"], [[f"{x['exigencia']}\n({x['pulgadas']:g}\")", f"«{x['cita']}»" + (f" (pág. {x['pagina']})" if x["pagina"] else ""), si(x["btouch"]), x["resultado"]] for x in a["btouch"]], [3.3, 7.6, 3.8, 2.3], tam=8.5)
+            d.add_paragraph(f"¿BTOUCH cumple? Se comparó {len(a['btouch'])} exigencias con {a['modelo']}: {n[SI]} cumple, {n[NO]} no cumple, {n[PC]} por confirmar." + (f" De las que faltan confirmar, {bien} parecen cumplir y {mal} no, pero salen de un escaneo y hay que verlas en la página indicada." if bien or mal else "") + (f" {sum(bool(x.get('falta_ficha')) for x in a['btouch'])} espera ficha del fabricante." if any(x.get("falta_ficha") for x in a["btouch"]) else ""))
+            tabla(["Exigencia", "Qué piden (página)", "BTOUCH", "Resultado"], [[f"{x['exigencia']}\n({x['pulgadas']:g}\")", f"«{x['cita']}»" + (f" (pág. {x['pagina']}{', leído a mano' if x['origen'] == 'mano' else ''})" if x["pagina"] else ""), si(x["btouch"]) + (f" en su ficha. {x['nota']}" if x.get("falta_ficha") else ""), x["resultado"]] for x in a["btouch"]], [3.3, 7.6, 3.8, 2.3], tam=8.5)
             nota("Página = la del archivo PDF de las bases" + (f" («{a['bases']}»)." if a["bases"] else ".") + " Esta comparación revisa solo la pantalla: no revisa experiencia, plazos ni los demás bienes del paquete.")
         for v in a["avisos"]: nota("• " + v)
         q = D["parecidas"].get(a["id"]) or []
@@ -182,14 +187,15 @@ def excel(D, ruta):
         w["A2"].alignment = Alignment(wrap_text=True, vertical="top"); w.merge_cells(start_row=2, start_column=1, end_row=2, end_column=max(2, len(cab))); w.row_dimensions[2].height = 14 * (1 + len(nota) // max(40, int(sum(anchos) * 1.05)))
         if tab: w.sheet_properties.tabColor = tab
         for j, c in enumerate(cab, 1):
-            x = w.cell(4, j, c); x.font = Font(name=F, size=10, bold=True, color="FFFFFF"); x.fill = rel(AZUL); x.alignment = Alignment(wrap_text=True, vertical="center"); w.column_dimensions[L(j)].width = anchos[j - 1]
+            x = w.cell(4, j, c); x.font = Font(name=F, size=10, bold=True, color="FFFFFF"); x.fill = rel(AZUL); x.alignment = Alignment(wrap_text=True, vertical="center"); w.column_dimensions[L(j)].width = anchos[j - 1] + 3
+        w.row_dimensions[4].height = 14 * max(1 + len(c) // max(1, int(a * .8)) for c, a in zip(cab, anchos)) + 4
         for i, f in enumerate(filas, 5):
             alto = 1
             for j, v in enumerate(f, 1):
                 x = w.cell(i, j); x.font = Font(name=F, size=10)
                 if isinstance(v, tuple): x.value, x.hyperlink = v; x.font = Font(name=F, size=10, color="1155CC", underline="single")
                 else: x.value = v
-                x.alignment = Alignment(wrap_text=True, vertical="top"); x.border = raya
+                x.alignment = Alignment(wrap_text=True, vertical="top", horizontal="right" if isinstance(v, (int, float)) or str(v).startswith("=") else "left", indent=1); x.border = raya
                 if (fmt or {}).get(j) and isinstance(v, (int, float, dt.date)) or (fmt or {}).get(j) and str(v).startswith("="): x.number_format = fmt[j]
                 if isinstance(v, str) and v in COLOR: x.fill = rel(COLOR[v]); x.font = Font(name=F, size=10, bold=True)
                 if isinstance(v, str) and not v.startswith("="): alto = max(alto, sum(1 + int(len(q) * 1.12) // max(1, int(anchos[j - 1])) for q in v.split("\n")))
@@ -202,11 +208,11 @@ def excel(D, ruta):
     hoja("Resumen", "Resumen semanal: pantallas interactivas", f"{larga(D['hoy'])}. Compras del Estado publicadas en el SEACE.", ["En pocas palabras"], [[t] for t in pocas_palabras(D)], [120])
     hoja("Abiertas hoy", "Licitaciones abiertas revisadas", "Primero las que piden pantallas interactivas. Fechas tomadas de la ficha del SEACE.",
          ["Entidad", "Lugar", "Compra", "¿Pide pantallas interactivas?", "Pantallas", "Total de pantallas", "Cierre del registro", "Presentación de ofertas", "Sugerencia", "Motivo", "Regla", "Contraste con la ficha", "Páginas leídas", "De ellas, por OCR", "Avisos", "Código", "Ficha SEACE"],
-         [[nombre(a["entidad"]), a["lugar"] or SD, oracion(a["objeto"]), {True: "Sí", False: "No", None: "Sin dato"}[a["pide_interactiva"]], pide(a) if a["pide_interactiva"] else "No aplica", (a["cantidad"] or SD) if a["pide_interactiva"] else "No aplica", f_(a["cierre"]), f_(a["ofertas"]), a["sugerencia"], a["motivo"], int(a["regla"]), a["contraste"], a["paginas"], a["por_ocr"], " ".join(a["avisos"]) or "—", a["nomenclatura"], ("Ver ficha", a["enlace"])] for a in sorted(A, key=lambda a: not a["pide_interactiva"])],
+         [[nombre(a["entidad"]), a["lugar"] or SD, oracion(a["objeto"]), {True: "Sí", False: "No", None: "Sin dato"}[a["pide_interactiva"]], pide(a) if a["pide_interactiva"] else "No aplica", (a["cantidad"] or SD) if a["pide_interactiva"] else "No aplica", f_(a["cierre"]), f_(a["ofertas"]), a["sugerencia"], a["motivo"], int(a["regla"]), a["contraste"], a["paginas"], a["por_ocr"], " ".join(([f"Parece no cumplir: {flojos(a)}."] if flojos(a) else []) + a["avisos"]) or "—", a["nomenclatura"], ("Ver ficha", a["enlace"])] for a in sorted(A, key=lambda a: not a["pide_interactiva"])],
          [30, 14, 40, 14, 26, 11, 13, 13, 14, 42, 8, 24, 10, 10, 40, 30, 12], {7: FE, 8: FE}, "2E7D32")
     hoja("BTOUCH cláusula por cláusula", "¿BTOUCH cumple lo que piden?", "«Por confirmar» no es un sí ni un no: hay que ver la página. Todo lo leído de un escaneo (OCR) queda por confirmar. Solo se revisa la pantalla.",
          ["Entidad", "Tamaño (pulgadas)", "Modelo BTOUCH", "Exigencia", "Qué piden", "Texto de las bases", "Página del PDF", "Qué ofrece BTOUCH", "Resultado", "Nota", "Lectura", "Código"],
-         [[nombre(a["entidad"]), x["pulgadas"], x["modelo"], x["exigencia"], si(x["pide"]), x["cita"], x["pagina"] or "Word, sin páginas", si(x["btouch"]), x["resultado"], x["nota"] or "—", "Escaneo (OCR)" if x["origen"] == "ocr" else "Texto del archivo", a["nomenclatura"]] for a in I for x in a["btouch"]], [28, 11, 20, 20, 24, 46, 11, 28, 15, 40, 16, 30])
+         [[nombre(a["entidad"]), x["pulgadas"], x["modelo"], x["exigencia"], si(x["pide"]), x["cita"], x["pagina"] or "Word, sin páginas", si(x["btouch"]), x["resultado"], x["nota"] or "—", "Leído a mano" if x["origen"] == "mano" else "Escaneo (OCR)" if x["origen"] == "ocr" else "Texto del archivo", a["nomenclatura"]] for a in I for x in a["btouch"]], [28, 11, 20, 20, 24, 46, 11, 28, 15, 40, 16, 30])
     vis, par = set(), []
     for a in I:
         for r in D["parecidas"].get(a["id"]) or []:
@@ -217,7 +223,7 @@ def excel(D, ruta):
          [[iso(r["fecha"]), nombre(r["entidad"]), (r["departamento"] or SD).title(), r["pulgadas"] or SD, r["cantidad"], r["monto"], round(r["por_pantalla"], 2), r["clase"], r["incluye"], r["marca"] or SD, " / ".join(g[1] for g in r["ganadores"]) or SD, "Sí" if r["ocid"] in vis else "No", r["nomenclatura"], ("Ver ficha", r["enlace"]) if r["enlace"] else SD] for r in par + ref], [12, 34, 14, 10, 10, 16, 14, 20, 40, 24, 34, 14, 30, 11], {6: SO, 7: SO})
     hoja("Rivales", "Rivales", "Arriba, quién probablemente se REGISTRE en cada abierta. Registrarse no es ofertar. «Ofertó» sale de las actas leídas, no de una estimación.",
          ["Para", "Empresa", "RUC", "Probabilidad de registrarse", "Veces registrada", "Con acta leída", "Ofertó", "Ganó", "Marca conocida"],
-         [[nombre(a["entidad"]), x["empresa"], x["ruc"], round(x["prob_registro"], 3), x["registros"], x["con_acta"], x["ofertas"], x["ganadas"], x["marca"] or SD] for a in I for x in D["rivales"].get(a["id"]) or []] + [["Los que más ofertaron desde 2023", x["empresa"], x["ruc"], "No aplica", x["participaciones"], x["procesos_con_acta"], x["ofertas_conocidas"], x["adjudicadas"], x["marca_pantalla"] or SD] for x in D["ofertan"]], [32, 42, 14, 14, 12, 12, 10, 9, 26], {4: "0%"})
+         [[nombre(a["entidad"]), x["empresa"], x["ruc"], round(x["prob_registro"], 3), x["registros"], x["con_acta"], x["ofertas"], x["ganadas"], marca(x["marca"])] for a in I for x in D["rivales"].get(a["id"]) or []] + [["Los que más ofertaron desde 2023", x["empresa"], x["ruc"], "No aplica", x["participaciones"], x["procesos_con_acta"], x["ofertas_conocidas"], x["adjudicadas"], marca(x["marca_pantalla"])] for x in D["ofertan"]], [32, 42, 14, 14, 12, 12, 10, 9, 26], {4: "0%"})
     hoja("Qué cambió", "Qué cambió desde la vez anterior", f"Comparado con los datos al {iso(D['antes']['fecha'])}." if D["antes"] else "Es el primer resumen: no hay uno anterior.", ["Qué pasó", "Compra", "Ficha"], [[t, x, ("Ver ficha", u) if u else "—"] for t, x, u in D["cambios"]], [26, 110, 12])
     p = D["posicion"]
     w = hoja("Brighter", "Cómo va Brighter", "Compras de pantallas interactivas desde 2023, montos vigentes en soles." + (" Incluye Yarabamba (S/ 1,506,000), con contrato resuelto y en arbitraje." if D.get("yarabamba") else ""), ["Dato", "Valor", "Cómo se calcula"],
